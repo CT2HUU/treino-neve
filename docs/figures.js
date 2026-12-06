@@ -154,8 +154,8 @@
     const segDur = anim.dur / (n === 2 ? 2 : n);
     const seq = n === 2 ? [0, 1, 0] : [...fr.keys(), 0];
     const steps = seq.length - 1;
-    const t = (time % (segDur * steps)) / segDur;
-    const i = Math.min(steps - 1, Math.floor(t)), u = Math.min(1, t - i);
+    const t = ((Math.max(0, time) % (segDur * steps)) / segDur);
+    const i = Math.max(0, Math.min(steps - 1, Math.floor(t))), u = Math.min(1, t - i);
     // pequena pausa nos extremos: usa ease
     return lerpPose(fr[seq[i]], fr[seq[i + 1]], ease(Math.min(1, u * 1.15)));
   }

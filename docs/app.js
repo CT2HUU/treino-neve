@@ -132,9 +132,21 @@
         }
       });
     }
+    items.push({ ask: true, s: 0, block: 'Circuito' });
     const rc = pf.sessoes.retorno_calma.exercicios;
     rc.forEach((e) => { items.push({ trans: true, s: TRANSICAO_S, next: e.id, block: 'Retorno à calma' }); items.push({ id: e.id, s: e.s, block: 'Retorno à calma' }); });
     return items;
+  }
+
+  // Volta extra (~5 min) ao mesmo nível, oferecida no fim do circuito.
+  function extraItems(P) {
+    const niv = P.pf.niveis[String(P.level)], c = P.sess.circuito, out = [];
+    c.forEach((id, i) => {
+      out.push({ id, s: id === 'cadeira_parede' ? (niv.cadeira_parede_s || niv.trabalho_s) : niv.trabalho_s, block: 'Reforço' });
+      // descanso também depois do último, antes dos alongamentos: a volta fica com ~5 min em qualquer nível
+      out.push(i < c.length - 1 ? { rest: true, s: niv.descanso_s, next: c[i + 1], block: 'Reforço' } : { rest: true, s: niv.descanso_s, next: P.pf.sessoes.retorno_calma.exercicios[0].id, block: 'Reforço' });
+    });
+    return out;
   }
 
   function variantText(P, ex) {
@@ -176,7 +188,7 @@
       msgs.push('Registei a dor. No próximo treino a app sugere a sessão Leve. Dor articular não é normal: se continuar, para e fala com um profissional de saúde.');
     } else msgs.push('Sessão Leve registada: conta para a continuidade, sem mexer no nível.');
     if (P.key === P.rotKey) s.rot++;
-    s.hist.push({ d: P.today, s: P.key, lvl: P.level, r: rating, dor: !!dor, leve });
+    s.hist.push({ d: P.today, s: P.key, lvl: P.level, r: rating, dor: !!dor, leve, extra: !!P.extra });
     save();
     return msgs;
   }
@@ -335,7 +347,7 @@
   // ---------- leitor do treino ----------
   function player(P, items) {
     let i = 0, left = items[0].s, paused = false, last = performance.now(), raf = 0, halfDone = false, lastBeep = null;
-    const work = items.filter((x) => x.id);
+    let work = items.filter((x) => x.id), extraAdded = false;
     view(`
       <div class="player">
         <header class="top"><button class="icon" id="x" aria-label="Sair">✕</button><span id="blk" class="muted"></span><span id="cnt" class="muted"></span></header>
@@ -361,9 +373,27 @@
       $('#cnt').textContent = `${wi}/${work.length}`;
       const stage = $('#stage');
       halfDone = false;
+      if (it.ask) {
+        const leve = P.key === 'Leve';
+        const extraMin = Math.round(totalS(extraItems(P)) / 60);
+        stage.className = 'trans';
+        stage.innerHTML = extraAdded ? `<p class="restlbl">Reforço adicionado ✓</p><div class="btns"><button class="btn primary" id="cont">Continuar</button></div>` : `
+          <p class="restlbl">Circuito feito 💪</p>
+          <p>Queres reforçar com mais ${extraMin} min?</p>
+          <p class="muted small">${leve ? 'É mais uma volta leve, só de mobilidade e controlo.' : `É mais uma volta do mesmo circuito, no nível ${P.level}.`} Faz só se te sentires bem: técnica limpa e sem dor. Cansaço a mais aumenta o risco de lesão.</p>
+          <div class="btns"><button class="btn primary" id="yes">Sim, mais ${extraMin} min</button><button class="btn ghost" id="no">Não, ir para os alongamentos</button></div>`;
+        const y = $('#yes'), n = $('#no'), c = $('#cont');
+        if (y) y.onclick = () => { extraAdded = true; P.extra = true; items.splice(i + 1, 0, ...extraItems(P)); work = items.filter((x) => x.id); go(i + 1); };
+        if (n) n.onclick = () => go(i + 1);
+        if (c) c.onclick = () => go(i + 1);
+        say(`Circuito feito. Queres reforçar com mais ${extraMin} minutos?`);
+        $('#pb').style.width = `${(100 * totalS(items.slice(0, i)) / totalS(items)).toFixed(1)}%`;
+        $('#cnt').textContent = '';
+        return;
+      }
       if (it.id) {
         const ex = exOf(it.id);
-        const v = it.block === 'Circuito' ? variantText(P, ex) : null;
+        const v = (it.block === 'Circuito' || it.block === 'Reforço') ? variantText(P, ex) : null;
         stage.className = 'work';
         stage.innerHTML = `
           <div class="bigfig" data-fig="${it.id}"></div>
@@ -396,7 +426,7 @@
     function tick(now) {
       if (!$('.player')) return;
       const dt = (now - last) / 1000; last = now;
-      if (!paused) {
+      if (!paused && !items[i].ask) {
         left -= dt;
         const it = items[i];
         const sec = Math.ceil(left);
@@ -501,7 +531,7 @@
         <label class="check"><input type="checkbox" id="voz" ${S.voz ? 'checked' : ''}> Voz a dizer o exercício</label>
         <label class="check"><input type="checkbox" id="som" ${S.som ? 'checked' : ''}> Bips nos últimos 3 segundos</label></section>
       <section class="card"><h3>Histórico</h3>
-        <ul class="hist">${s.hist.slice(-15).reverse().map((h) => `<li>${fmtDate(h.d)} · ${esc(pf.sessoes[h.s] ? pf.sessoes[h.s].nome : h.s)} · nív. ${h.lvl} · ${({ facil: 'fácil', bom: 'bom', dificil: 'difícil' })[h.r] || ''}${h.dor ? ' · dor' : ''}</li>`).join('') || '<li class="muted">Ainda sem treinos.</li>'}</ul>
+        <ul class="hist">${s.hist.slice(-15).reverse().map((h) => `<li>${fmtDate(h.d)} · ${esc(pf.sessoes[h.s] ? pf.sessoes[h.s].nome : h.s)} · nív. ${h.lvl} · ${({ facil: 'fácil', bom: 'bom', dificil: 'difícil' })[h.r] || ''}${h.extra ? ' · +reforço' : ''}${h.dor ? ' · dor' : ''}</li>`).join('') || '<li class="muted">Ainda sem treinos.</li>'}</ul>
         <div class="btns"><button class="btn ghost" id="undo">Apagar o último treino</button>
         <button class="btn ghost" id="exp">Exportar cópia de segurança</button>
         <label class="btn ghost">Importar cópia<input type="file" id="imp" accept="application/json" hidden></label>

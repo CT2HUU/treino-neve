@@ -316,8 +316,17 @@
     const pts = s.hist.filter((h) => h.fc || h.kcal != null);
     const fc = s.hist.filter((h) => h.fc).map((h) => ({ d: h.d, v: h.fc, lvl: h.lvl }));
     const kc = s.hist.filter((h) => h.kcal != null).map((h) => ({ d: h.d, v: h.kcal, lvl: h.lvl }));
-    if (!pts.length) return `<section class="card"><h3>Evolução</h3><p class="muted small">No fim de cada treino regista a FC média e as calorias, e aqui aparece a evolução ao longo das semanas.</p></section>`;
     const enc = (a) => esc(JSON.stringify(a.slice(-30)));
+    if (!pts.length) {
+      // sem registos: gráfico de exemplo, marcado como tal no próprio cartão
+      const today = todayKey(), fcD = [138, 136, 137, 133, 131, 132, 128, 126], kcD = [82, 85, 84, 88, 90, 92, 95, 97];
+      const demo = (arr) => arr.map((v, i) => ({ d: addDays(today, (i - arr.length + 1) * 2), v, lvl: 1 + Math.floor(i / 3) }));
+      const dblock = (t, unit, arr) => `<div class="chartbox"><div class="row"><b class="small">${t}</b><span class="badge">Exemplo</span></div>
+        <div class="chart demo" data-pts="${esc(JSON.stringify(demo(arr)))}" data-unit="${unit}" role="img" aria-label="${t}: dados de exemplo"></div></div>`;
+      return `<section class="card"><div class="row"><h3>Evolução</h3><span class="badge">Dados de exemplo</span></div>
+        ${dblock('FC média', 'bpm', fcD)}${dblock('Calorias', 'kcal', kcD)}
+        <p class="muted small">Estes valores são só um exemplo. Quando registares a FC média e as calorias no fim de um treino, os gráficos passam a mostrar os teus dados.</p></section>`;
+    }
     const block = (t, unit, arr) => arr.length ? `<div class="chartbox"><div class="row"><b class="small">${t}</b><span class="muted small">último: ${arr[arr.length - 1].v} ${unit}</span></div>
       <div class="chart" data-pts="${enc(arr)}" data-unit="${unit}" role="img" aria-label="${t} por treino"></div></div>` : '';
     const rows = pts.slice(-30).reverse().map((h) => `<tr><td>${fmtDate(h.d)}</td><td>${h.lvl}</td><td>${h.fc || '—'}</td><td>${h.kcal != null ? h.kcal : '—'}</td></tr>`).join('');

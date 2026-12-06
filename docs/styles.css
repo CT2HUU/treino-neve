@@ -98,3 +98,5 @@ details.ex summary::-webkit-details-marker { display: none; }
 .chart .cl { fill: none; stroke: var(--acc); stroke-width: 2; stroke-linejoin: round; }
 .chart .cd { fill: var(--acc); stroke: var(--card); stroke-width: 2; } .chart .cx { stroke: var(--muted); stroke-width: 1; stroke-dasharray: 3 3; }
 .tbl { width: 100%; border-collapse: collapse; margin-top: 6px; } .tbl th, .tbl td { text-align: right; padding: 3px 4px; border-bottom: 1px solid var(--line); } .tbl th:first-child, .tbl td:first-child { text-align: left; }
+.badge { font-size: .72rem; font-weight: 700; color: var(--warm); border: 1px solid var(--warm); border-radius: 6px; padding: 1px 6px; white-space: nowrap; }
+.chart.demo .cl { stroke: var(--muted); stroke-dasharray: 5 4; } .chart.demo .cd { fill: var(--muted); }

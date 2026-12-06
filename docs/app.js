@@ -404,7 +404,7 @@
           <div id="side" class="side">${POR_LADO.has(it.id) ? 'Primeiro lado' : MUDA_SENTIDO.has(it.id) ? 'Primeiro sentido' : ''}</div>
           ${v && v.txt ? `<p class="small"><span class="tag">${esc(v.tag)}</span> ${esc(v.txt)}</p>` : ''}
           <ul class="keys">${(ex.pontos_chave || []).map((k) => `<li>${esc(k)}</li>`).join('')}</ul>
-          <details><summary>Como fazer</summary><p>${esc(ex.descricao)}</p>${(ex.erros_comuns || []).length ? `<p class="small"><b>Evita:</b> ${esc(ex.erros_comuns.join('; '))}</p>` : ''}</details>`;
+          <details open><summary>Como fazer</summary><p>${esc(ex.descricao)}</p>${(ex.erros_comuns || []).length ? `<p class="small"><b>Evita:</b> ${esc(ex.erros_comuns.join('; '))}</p>` : ''}</details>`;
         say(`${ex.nome}. ${it.s} segundos.`);
       } else {
         const nx = exOf(it.next);

@@ -91,3 +91,10 @@ details.ex summary::-webkit-details-marker { display: none; }
 .remain { font-weight: 700; font-variant-numeric: tabular-nums; white-space: nowrap; }
 .player .yt { display: none; margin-top: 8px; } .player.paused .yt { display: block; }
 .metrics { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; text-align: left; margin: 12px 0 4px; }
+.chartbox { margin: 8px 0; }
+.chart { width: 100%; height: 120px; touch-action: pan-y; }
+.chart .cg { stroke: var(--line); stroke-width: 1; } .chart .ct, .chart .tt { fill: var(--muted); font-size: 11px; }
+.chart .tt { fill: var(--ink); font-weight: 600; font-size: 12px; }
+.chart .cl { fill: none; stroke: var(--acc); stroke-width: 2; stroke-linejoin: round; }
+.chart .cd { fill: var(--acc); stroke: var(--card); stroke-width: 2; } .chart .cx { stroke: var(--muted); stroke-width: 1; stroke-dasharray: 3 3; }
+.tbl { width: 100%; border-collapse: collapse; margin-top: 6px; } .tbl th, .tbl td { text-align: right; padding: 3px 4px; border-bottom: 1px solid var(--line); } .tbl th:first-child, .tbl td:first-child { text-align: left; }

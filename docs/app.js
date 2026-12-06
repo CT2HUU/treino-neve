@@ -285,6 +285,7 @@
         <div class="lvl">${lvlBar}</div>
         <p class="muted small">${esc(P.ph.objetivo || '')}</p>
       </section>
+      ${evolucao(s)}
       <nav class="bottom"><button class="btn ghost" id="lib">Exercícios</button><button class="btn ghost" id="how">Como funciona</button></nav>
     `, (a) => {
       a.querySelectorAll('[data-prof]').forEach((b) => b.onclick = () => { S.active = b.dataset.prof; save(); home(); });
@@ -294,6 +295,7 @@
       $('#lib', a).onclick = library;
       $('#how', a).onclick = how;
       $('#cfg', a).onclick = settings;
+      a.querySelectorAll('.chart').forEach(drawChart);
     });
   }
 
@@ -307,6 +309,49 @@
       </section>`, (a) => {
       $('#oks', a).onclick = () => { const v = $('#skid', a).value; if (!v) return ask('Escolhe uma data.'); S.ski = v; save(); home(); };
     });
+  }
+
+  // ---------- evolução (FC média e calorias) ----------
+  function evolucao(s) {
+    const pts = s.hist.filter((h) => h.fc || h.kcal != null);
+    const fc = s.hist.filter((h) => h.fc).map((h) => ({ d: h.d, v: h.fc, lvl: h.lvl }));
+    const kc = s.hist.filter((h) => h.kcal != null).map((h) => ({ d: h.d, v: h.kcal, lvl: h.lvl }));
+    if (!pts.length) return `<section class="card"><h3>Evolução</h3><p class="muted small">No fim de cada treino regista a FC média e as calorias, e aqui aparece a evolução ao longo das semanas.</p></section>`;
+    const enc = (a) => esc(JSON.stringify(a.slice(-30)));
+    const block = (t, unit, arr) => arr.length ? `<div class="chartbox"><div class="row"><b class="small">${t}</b><span class="muted small">último: ${arr[arr.length - 1].v} ${unit}</span></div>
+      <div class="chart" data-pts="${enc(arr)}" data-unit="${unit}" role="img" aria-label="${t} por treino"></div></div>` : '';
+    const rows = pts.slice(-30).reverse().map((h) => `<tr><td>${fmtDate(h.d)}</td><td>${h.lvl}</td><td>${h.fc || '—'}</td><td>${h.kcal != null ? h.kcal : '—'}</td></tr>`).join('');
+    return `<section class="card"><h3>Evolução</h3>
+      ${block('FC média', 'bpm', fc)}${block('Calorias', 'kcal', kc)}
+      <p class="muted small">Ao mesmo nível, uma FC média mais baixa costuma indicar melhor forma. Quando sobes de nível é normal subir um pouco.</p>
+      <details class="small"><summary>Ver tabela</summary><table class="tbl"><tr><th>Dia</th><th>Nível</th><th>bpm</th><th>kcal</th></tr>${rows}</table></details></section>`;
+  }
+  function drawChart(box) {
+    const pts = JSON.parse(box.dataset.pts), unit = box.dataset.unit;
+    const W = box.clientWidth || 300, H = 120, L = 34, Rm = 10, T = 18, B = 20;
+    const vs = pts.map((p) => p.v);
+    let lo = Math.min(...vs), hi = Math.max(...vs);
+    const pad = Math.max(3, (hi - lo) * 0.15); lo = Math.floor(lo - pad); hi = Math.ceil(hi + pad);
+    const x = (i) => pts.length === 1 ? (L + W - Rm) / 2 : L + (i * (W - L - Rm)) / (pts.length - 1);
+    const y = (v) => T + (1 - (v - lo) / (hi - lo)) * (H - T - B);
+    const grid = [lo, Math.round((lo + hi) / 2), hi].map((g) => `<line x1="${L}" x2="${W - Rm}" y1="${y(g)}" y2="${y(g)}" class="cg"/><text x="${L - 6}" y="${y(g) + 4}" text-anchor="end" class="ct">${g}</text>`).join('');
+    const line = pts.length > 1 ? `<polyline class="cl" points="${pts.map((p, i) => `${x(i).toFixed(1)},${y(p.v).toFixed(1)}`).join(' ')}"/>` : '';
+    const dots = pts.map((p, i) => `<circle class="cd" cx="${x(i).toFixed(1)}" cy="${y(p.v).toFixed(1)}" r="4"/>`).join('');
+    const xl = `<text x="${L}" y="${H - 4}" class="ct">${fmtDate(pts[0].d)}</text>` + (pts.length > 1 ? `<text x="${W - Rm}" y="${H - 4}" text-anchor="end" class="ct">${fmtDate(pts[pts.length - 1].d)}</text>` : '');
+    box.innerHTML = `<svg width="${W}" height="${H}" viewBox="0 0 ${W} ${H}">${grid}${line}${dots}${xl}<g class="tip" style="display:none"><line class="cx" y1="${T}" y2="${H - B}"/><circle class="cd hot" r="6"/><text class="tt" text-anchor="middle"></text></g><rect x="0" y="0" width="${W}" height="${H}" fill="transparent"/></svg>`;
+    const svg = box.firstChild, tip = svg.querySelector('.tip');
+    const show = (ev) => {
+      const r = svg.getBoundingClientRect(), px = ev.clientX - r.left;
+      let i = 0, best = 1e9; pts.forEach((p, k) => { const d = Math.abs(x(k) - px); if (d < best) { best = d; i = k; } });
+      const cx = x(i), cy = y(pts[i].v);
+      tip.style.display = '';
+      tip.querySelector('line').setAttribute('x1', cx); tip.querySelector('line').setAttribute('x2', cx);
+      const c = tip.querySelector('circle'); c.setAttribute('cx', cx); c.setAttribute('cy', cy);
+      const t = tip.querySelector('text'); t.setAttribute('x', Math.min(W - 60, Math.max(60, cx))); t.setAttribute('y', 12);
+      t.textContent = `${fmtDate(pts[i].d)} · ${pts[i].v} ${unit} · nív. ${pts[i].lvl}`;
+    };
+    svg.addEventListener('pointermove', show); svg.addEventListener('pointerdown', show);
+    svg.addEventListener('pointerleave', () => { tip.style.display = 'none'; });
   }
 
   // ---------- resumo da sessão ----------

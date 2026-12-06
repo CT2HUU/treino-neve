@@ -54,6 +54,15 @@
     return s;
   }
   let S = load();
+  // tema: 'sistema' (segue o telemóvel), 'claro' ou 'escuro'; fica guardado neste telemóvel
+  function applyTheme() {
+    const t = S.tema || 'sistema', root = document.documentElement;
+    if (t === 'sistema') delete root.dataset.theme; else root.dataset.theme = t === 'escuro' ? 'dark' : 'light';
+    const dark = t === 'escuro' || (t === 'sistema' && window.matchMedia && matchMedia('(prefers-color-scheme: dark)').matches);
+    const m = document.querySelector('meta[name=theme-color]'); if (m) m.content = dark ? '#0d1822' : '#0f2a3d';
+  }
+  applyTheme();
+  if (window.matchMedia) { try { matchMedia('(prefers-color-scheme: dark)').addEventListener('change', applyTheme); } catch (e) { /* */ } }
   const save = () => storage.set(STORE_KEY, JSON.stringify(S));
 
   // ---------- datas ----------
@@ -620,6 +629,9 @@
       <section class="card"><h3>Viagem</h3>
         <label class="field">Data de partida para a neve <input type="date" id="ski" value="${esc(S.ski || '')}"></label>
         <p class="muted small">Fica guardada só neste telemóvel. As fases do plano contam a partir desta data.</p></section>
+      <section class="card"><h3>Aspeto</h3>
+        <div class="seg" role="radiogroup" aria-label="Tema">${[['sistema', 'Sistema'], ['claro', 'Claro'], ['escuro', 'Escuro']].map(([k, l]) => `<button class="btn ${(S.tema || 'sistema') === k ? 'sel' : ''}" role="radio" aria-checked="${(S.tema || 'sistema') === k}" data-tema="${k}">${l}</button>`).join('')}</div>
+        <p class="muted small">"Sistema" segue a definição do telemóvel.</p></section>
       <section class="card"><h3>Durante o treino</h3>
         <label class="check"><input type="checkbox" id="voz" ${S.voz ? 'checked' : ''}> Voz a dizer o exercício</label>
         <label class="check"><input type="checkbox" id="som" ${S.som ? 'checked' : ''}> Bips nos últimos 3 segundos</label></section>
@@ -636,6 +648,7 @@
       $('#up', a).onclick = () => { s.level = Math.min(maxL, s.level + 1); s.good = s.easy = s.hard = 0; save(); $('#lv').textContent = s.level; };
       $('#dn', a).onclick = () => { s.level = Math.max(1, s.level - 1); s.good = s.easy = s.hard = 0; save(); $('#lv').textContent = s.level; };
       $('#ski', a).onchange = (e) => { if (e.target.value) { S.ski = e.target.value; save(); } };
+      a.querySelectorAll('[data-tema]').forEach((b) => b.onclick = () => { S.tema = b.dataset.tema; save(); applyTheme(); settings(); });
       $('#voz', a).onchange = (e) => { S.voz = e.target.checked; save(); };
       $('#som', a).onchange = (e) => { S.som = e.target.checked; save(); };
       $('#undo', a).onclick = () => { if (s.hist.length) ask('Apagar o último treino registado? (o nível não volta atrás automaticamente)', 'Apagar', () => { s.hist.pop(); save(); settings(); }); };

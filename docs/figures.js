@@ -170,8 +170,9 @@
 
   function create(container, id, opts) {
     opts = opts || {};
-    const anim = ANIM[id];
+    let anim = ANIM[id];
     if (anim) normalize(anim);
+    if (anim && opts.dur) anim = Object.assign({}, anim, { dur: opts.dur });
     const svg = el('svg', { viewBox: `0 0 ${W} ${H}`, class: 'fig', role: 'img', 'aria-label': id });
     container.innerHTML = '';
     container.appendChild(svg);

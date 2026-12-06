@@ -7,6 +7,29 @@
   const POR_LADO = new Set(['equilibrio_alcance', 'peso_morto_unilateral', 'abducao_lateral', 'prancha_lateral',
     'along_flexores', 'along_posteriores', 'along_figura4', 'rotacao_toracica']);
   const MUDA_SENTIDO = new Set(['circulos_anca']);
+  // Ritmo de cada exercício: [segundos por repetição, repetições por ciclo da animação].
+  // null = posição mantida (isométrico/alongamento). A animação passa a marcar este ritmo.
+  const RITMO = {
+    marcha_lugar: [1, 2], circulos_anca: [4, 1], gato_vaca: [5, 1], rotacao_toracica: [4, 1], bom_dia: [3, 1],
+    agachamento_suave: [3, 1], agachamento: [3, 1], ponte_gluteos: [3, 1], afundo_tras: [4, 1], afundo_lateral: [4, 1],
+    abducao_lateral: [3, 1], equilibrio_alcance: [3, 2], peso_morto_unilateral: [4, 1], gemeos: [2, 1],
+    dead_bug: [4, 1], bird_dog: [4, 1], flexoes: [3, 1], saltos_laterais: [2, 2],
+    cadeira_parede: null, prancha: null, prancha_lateral: null, along_flexores: null, along_posteriores: null,
+    along_figura4: null, postura_crianca: null,
+  };
+  const ALTERNADO = new Set(['afundo_tras', 'afundo_lateral', 'dead_bug', 'bird_dog', 'saltos_laterais']);
+  function repsText(id, secs) {
+    const r = RITMO[id];
+    if (r === undefined) return '';
+    if (r === null) return /^along_|postura/.test(id) ? 'Mantém a posição e respira fundo' : 'Mantém a posição até ao fim';
+    if (id === 'marcha_lugar') return 'Ritmo contínuo: um passo por segundo';
+    const n = Math.max(1, Math.floor(secs / r[0]));
+    if (POR_LADO.has(id)) return `≈${Math.max(1, Math.floor(n / 2))} repetições por lado · ${r[0]} s cada`;
+    if (ALTERNADO.has(id)) return `≈${n} repetições, alternando os lados · ${r[0]} s cada`;
+    if (MUDA_SENTIDO.has(id)) return `≈${Math.max(1, Math.floor(n / 2))} círculos para cada lado · ${r[0]} s cada`;
+    return `≈${n} repetições · ${r[0]} s cada`;
+  }
+  const figDur = (id) => { const r = RITMO[id]; return r ? r[0] * r[1] * 1000 : null; };
   const TRANSICAO_S = 5;
 
   // ---------- armazenamento ----------
@@ -200,7 +223,7 @@
   let figs = [];
   function stopFigs() { figs.forEach((f) => f.stop()); figs = []; }
   function mountFigs(root) {
-    root.querySelectorAll('[data-fig]').forEach((n) => figs.push(Figures.create(n, n.dataset.fig, { static: n.dataset.static === '1' })));
+    root.querySelectorAll('[data-fig]').forEach((n) => figs.push(Figures.create(n, n.dataset.fig, { static: n.dataset.static === '1', dur: figDur(n.dataset.fig) })));
   }
   const exOf = (id) => prof().exercicios[id] || { id, nome: id, descricao: '', pontos_chave: [] };
   const mmss = (s) => `${Math.floor(s / 60)}:${pad(Math.max(0, Math.round(s % 60)))}`;
@@ -304,7 +327,7 @@
         <section class="card"><h3>${esc(b)}${b === 'Circuito' ? ` (${niv.voltas || 2} voltas)` : ''}</h3>
         ${list.map((i) => { const ex = exOf(i.id); const v = b === 'Circuito' ? variantText(P, ex) : null; return `
           <div class="exrow"><div class="thumb" data-fig="${i.id}" data-static="1"></div>
-          <div><b>${esc(ex.nome)}</b> <span class="muted">${i.s}s${POR_LADO.has(i.id) ? ' (metade de cada lado)' : ''}</span>
+          <div><b>${esc(ex.nome)}</b> <span class="muted">${i.s}s${POR_LADO.has(i.id) ? ' (metade de cada lado)' : ''}</span><div class="small muted">${esc(repsText(i.id, i.s))}</div>
           ${v && v.txt ? `<div class="small"><span class="tag">${esc(v.tag)}</span> ${esc(v.txt)}</div>` : ''}</div></div>`; }).join('')}
         </section>`).join('')}
       <div class="sticky"><button class="btn primary" id="start">Começar</button></div>
@@ -350,7 +373,7 @@
     let work = items.filter((x) => x.id), extraAdded = false;
     view(`
       <div class="player">
-        <header class="top"><button class="icon" id="x" aria-label="Sair">✕</button><span id="blk" class="muted"></span><span id="cnt" class="muted"></span></header>
+        <header class="top"><button class="icon" id="x" aria-label="Sair">✕</button><span id="blk" class="muted"></span><span id="cnt" class="remain" aria-label="Tempo até ao fim"></span></header>
         <div class="pbar"><i id="pb"></i></div>
         <div id="stage"></div>
         <div class="ctrl"><button class="icon big" id="prev" aria-label="Anterior">⏮</button><button class="icon big main" id="pause" aria-label="Pausa">⏸</button><button class="icon big" id="next" aria-label="Seguinte">⏭</button></div>
@@ -370,7 +393,8 @@
       const it = items[i];
       $('#blk').textContent = it.block + (it.volta ? ` · volta ${it.volta}/${it.voltas}` : '');
       const wi = it.id ? work.indexOf(it) + 1 : work.indexOf(items.slice(i).find((x) => x.id)) + 1;
-      $('#cnt').textContent = `${wi}/${work.length}`;
+      $('#blk').textContent += ` · ${wi}/${work.length}`;
+      showRemain();
       const stage = $('#stage');
       halfDone = false;
       if (it.ask) {
@@ -390,7 +414,7 @@
         if (c) c.onclick = () => go(i + 1);
         say(`Circuito feito. Queres reforçar com mais ${extraMin} minutos?`);
         $('#pb').style.width = `${(100 * totalS(items.slice(0, i)) / totalS(items)).toFixed(1)}%`;
-        $('#cnt').textContent = '';
+        showRemain();
         return;
       }
       if (it.id) {
@@ -401,6 +425,7 @@
           <div class="bigfig" data-fig="${it.id}"></div>
           <h2>${esc(ex.nome)}</h2>
           <div class="timer" id="tm">${mmss(left)}</div>
+          <div class="reps">${esc(repsText(it.id, it.s))}${RITMO[it.id] ? ' <span class="muted">(segue o ritmo do boneco)</span>' : ''}</div>
           <div id="side" class="side">${POR_LADO.has(it.id) ? 'Primeiro lado' : MUDA_SENTIDO.has(it.id) ? 'Primeiro sentido' : ''}</div>
           ${v && v.txt ? `<p class="small"><span class="tag">${esc(v.tag)}</span> ${esc(v.txt)}</p>` : ''}
           <ul class="keys">${(ex.pontos_chave || []).map((k) => `<li>${esc(k)}</li>`).join('')}</ul>
@@ -420,6 +445,11 @@
       }
       mountFigs(stage);
       $('#pb').style.width = `${(100 * totalS(items.slice(0, i)) / totalS(items)).toFixed(1)}%`;
+    }
+    // tempo até ao fim do treino (a pergunta do reforço só conta enquanto está no ecrã)
+    function showRemain() {
+      const rest = items.slice(i + 1).filter((x) => !x.ask);
+      const c = $('#cnt'); if (c) c.textContent = `faltam ${mmss(Math.max(0, left) + totalS(rest))}`;
     }
     function go(n) {
       if (n >= items.length) return finish();
@@ -441,6 +471,7 @@
         }
         if (left <= 0) { beep(990, 350); buzz(200); go(i + 1); }
         const tm = $('#tm'); if (tm) tm.textContent = mmss(Math.max(0, left));
+        showRemain();
       }
       raf = requestAnimationFrame(tick);
     }

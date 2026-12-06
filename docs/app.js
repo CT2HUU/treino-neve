@@ -211,7 +211,7 @@
       msgs.push('Registei a dor. No próximo treino a app sugere a sessão Leve. Dor articular não é normal: se continuar, para e fala com um profissional de saúde.');
     } else msgs.push('Sessão Leve registada: conta para a continuidade, sem mexer no nível.');
     if (P.key === P.rotKey) s.rot++;
-    s.hist.push({ d: P.today, s: P.key, lvl: P.level, r: rating, dor: !!dor, leve, extra: !!P.extra });
+    s.hist.push({ d: P.today, s: P.key, lvl: P.level, r: rating, dor: !!dor, leve, extra: !!P.extra, fc: P.fc || null, kcal: P.kcal == null ? null : P.kcal });
     save();
     return msgs;
   }
@@ -488,16 +488,22 @@
     view(`
       <section class="card center">
         <h2>Treino terminado 💪</h2>
+        <div class="metrics">
+          <label class="field">FC média (bpm)<input id="fc" type="number" inputmode="numeric" min="40" max="220" placeholder="opcional"></label>
+          <label class="field">Calorias (kcal)<input id="kcal" type="number" inputmode="numeric" min="0" max="2000" placeholder="opcional"></label>
+        </div>
+        <label class="check"><input type="checkbox" id="dor"> Senti dor numa articulação (joelho, lombar, ombro)</label>
         <p>Como foi o treino de hoje?</p>
         <div class="rate">
           <button class="btn" data-r="facil">😌 Fácil<small>podia fazer bem mais</small></button>
           <button class="btn" data-r="bom">🙂 Bom<small>esforço certo</small></button>
           <button class="btn" data-r="dificil">😮‍💨 Difícil<small>custou terminar</small></button>
         </div>
-        <label class="check"><input type="checkbox" id="dor"> Senti dor numa articulação (joelho, lombar, ombro)</label>
         <p class="muted small">Dor muscular e cansaço são normais. Dor aguda numa articulação não é.</p>
       </section>`, (a) => {
       a.querySelectorAll('[data-r]').forEach((b) => b.onclick = () => {
+        const num = (id, lo, hi) => { const v = Math.round(Number($(id).value)); return $(id).value !== '' && v >= lo && v <= hi ? v : null; };
+        P.fc = num('#fc', 40, 220); P.kcal = num('#kcal', 0, 2000);
         const msgs = applyResult(P, b.dataset.r, $('#dor').checked);
         view(`<section class="card center"><h2>Registado ✓</h2>${msgs.map((m) => `<p>${esc(m)}</p>`).join('')}<button class="btn primary" id="ok">Voltar ao início</button></section>`, (x) => { $('#ok', x).onclick = home; });
       });
@@ -564,7 +570,7 @@
         <label class="check"><input type="checkbox" id="voz" ${S.voz ? 'checked' : ''}> Voz a dizer o exercício</label>
         <label class="check"><input type="checkbox" id="som" ${S.som ? 'checked' : ''}> Bips nos últimos 3 segundos</label></section>
       <section class="card"><h3>Histórico</h3>
-        <ul class="hist">${s.hist.slice(-15).reverse().map((h) => `<li>${fmtDate(h.d)} · ${esc(pf.sessoes[h.s] ? pf.sessoes[h.s].nome : h.s)} · nív. ${h.lvl} · ${({ facil: 'fácil', bom: 'bom', dificil: 'difícil' })[h.r] || ''}${h.extra ? ' · +reforço' : ''}${h.dor ? ' · dor' : ''}</li>`).join('') || '<li class="muted">Ainda sem treinos.</li>'}</ul>
+        <ul class="hist">${s.hist.slice(-15).reverse().map((h) => `<li>${fmtDate(h.d)} · ${esc(pf.sessoes[h.s] ? pf.sessoes[h.s].nome : h.s)} · nív. ${h.lvl} · ${({ facil: 'fácil', bom: 'bom', dificil: 'difícil' })[h.r] || ''}${h.extra ? ' · +reforço' : ''}${h.fc ? ` · ${h.fc} bpm` : ''}${h.kcal != null ? ` · ${h.kcal} kcal` : ''}${h.dor ? ' · dor' : ''}</li>`).join('') || '<li class="muted">Ainda sem treinos.</li>'}</ul>
         <div class="btns"><button class="btn ghost" id="undo">Apagar o último treino</button>
         <button class="btn ghost" id="exp">Exportar cópia de segurança</button>
         <label class="btn ghost">Importar cópia<input type="file" id="imp" accept="application/json" hidden></label>

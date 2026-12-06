@@ -90,3 +90,4 @@ details.ex summary::-webkit-details-marker { display: none; }
 .reps { font-weight: 600; margin: 2px 0 4px; } .reps .muted { font-weight: 400; font-size: .85rem; }
 .remain { font-weight: 700; font-variant-numeric: tabular-nums; white-space: nowrap; }
 .player .yt { display: none; margin-top: 8px; } .player.paused .yt { display: block; }
+.metrics { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; text-align: left; margin: 12px 0 4px; }

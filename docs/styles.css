@@ -89,3 +89,4 @@ details.ex summary::-webkit-details-marker { display: none; }
 .modal .card { max-width: 420px; width: 100%; }
 .reps { font-weight: 600; margin: 2px 0 4px; } .reps .muted { font-weight: 400; font-size: .85rem; }
 .remain { font-weight: 700; font-variant-numeric: tabular-nums; white-space: nowrap; }
+.player .yt { display: none; margin-top: 8px; } .player.paused .yt { display: block; }

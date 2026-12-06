@@ -379,7 +379,7 @@
         <div class="ctrl"><button class="icon big" id="prev" aria-label="Anterior">⏮</button><button class="icon big main" id="pause" aria-label="Pausa">⏸</button><button class="icon big" id="next" aria-label="Seguinte">⏭</button></div>
       </div>`, (a) => {
       $('#x', a).onclick = () => ask('Sair do treino? O treino não fica registado.', 'Sair', () => { cancelAnimationFrame(raf); document.removeEventListener('visibilitychange', onVis); home(); });
-      $('#pause', a).onclick = () => { paused = !paused; $('#pause').textContent = paused ? '▶' : '⏸'; last = performance.now(); if (!paused && actx && actx.state === 'suspended') actx.resume(); };
+      $('#pause', a).onclick = () => { paused = !paused; $('#pause').textContent = paused ? '▶' : '⏸'; $('.player').classList.toggle('paused', paused); if (paused) { const y = $('.yt'); if (y) y.scrollIntoView({ block: 'center', behavior: 'smooth' }); } last = performance.now(); if (!paused && actx && actx.state === 'suspended') actx.resume(); };
       $('#next', a).onclick = () => go(i + 1);
       $('#prev', a).onclick = () => go(Math.max(0, i - 1));
       requestWake();
@@ -429,7 +429,7 @@
           <div id="side" class="side">${POR_LADO.has(it.id) ? 'Primeiro lado' : MUDA_SENTIDO.has(it.id) ? 'Primeiro sentido' : ''}</div>
           ${v && v.txt ? `<p class="small"><span class="tag">${esc(v.tag)}</span> ${esc(v.txt)}</p>` : ''}
           <ul class="keys">${(ex.pontos_chave || []).map((k) => `<li>${esc(k)}</li>`).join('')}</ul>
-          <details open><summary>Como fazer</summary><p>${esc(ex.descricao)}</p>${(ex.erros_comuns || []).length ? `<p class="small"><b>Evita:</b> ${esc(ex.erros_comuns.join('; '))}</p>` : ''}</details>`;
+          <details open><summary>Como fazer</summary><p>${esc(ex.descricao)}</p>${(ex.erros_comuns || []).length ? `<p class="small"><b>Evita:</b> ${esc(ex.erros_comuns.join('; '))}</p>` : ''}${ex.pesquisa_video ? `<a class="btn ghost yt" target="_blank" rel="noopener" href="https://www.youtube.com/results?search_query=${encodeURIComponent(ex.pesquisa_video)}">▶ Ver vídeo no YouTube</a>` : ''}</details>`;
         say(`${ex.nome}. ${it.s} segundos.`);
       } else {
         const nx = exOf(it.next);

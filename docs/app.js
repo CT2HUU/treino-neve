@@ -132,7 +132,7 @@
         }
       });
     }
-    items.push({ ask: true, s: 0, block: 'Circuito' });
+    items.push({ ask: true, s: 15, block: 'Circuito' }); // sem resposta em 15 s, segue para os alongamentos
     const rc = pf.sessoes.retorno_calma.exercicios;
     rc.forEach((e) => { items.push({ trans: true, s: TRANSICAO_S, next: e.id, block: 'Retorno à calma' }); items.push({ id: e.id, s: e.s, block: 'Retorno à calma' }); });
     return items;
@@ -380,6 +380,8 @@
         stage.innerHTML = extraAdded ? `<p class="restlbl">Reforço adicionado ✓</p><div class="btns"><button class="btn primary" id="cont">Continuar</button></div>` : `
           <p class="restlbl">Circuito feito 💪</p>
           <p>Queres reforçar com mais ${extraMin} min?</p>
+          <div class="timer" id="tm">${mmss(left)}</div>
+          <p class="muted small">Sem resposta, segue para os alongamentos.</p>
           <p class="muted small">${leve ? 'É mais uma volta leve, só de mobilidade e controlo.' : `É mais uma volta do mesmo circuito, no nível ${P.level}.`} Faz só se te sentires bem: técnica limpa e sem dor. Cansaço a mais aumenta o risco de lesão.</p>
           <div class="btns"><button class="btn primary" id="yes">Sim, mais ${extraMin} min</button><button class="btn ghost" id="no">Não, ir para os alongamentos</button></div>`;
         const y = $('#yes'), n = $('#no'), c = $('#cont');
@@ -426,7 +428,7 @@
     function tick(now) {
       if (!$('.player')) return;
       const dt = (now - last) / 1000; last = now;
-      if (!paused && !items[i].ask) {
+      if (!paused) {
         left -= dt;
         const it = items[i];
         const sec = Math.ceil(left);

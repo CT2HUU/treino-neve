@@ -1,0 +1,10 @@
+<!doctype html><html><head><meta charset="utf-8"><style>
+body{font:11px sans-serif;margin:0;display:grid;grid-template-columns:repeat(6,200px);gap:2px;background:#fff}
+.c{border:1px solid #ccc}.c div{width:200px;height:167px}
+.fig polyline,.fig path{stroke:#1d3b53;stroke-width:7;stroke-linecap:round;stroke-linejoin:round}
+.fig-far polyline{stroke:#8fb3cf}.fig-head{fill:#1d3b53}.fig-ground{stroke:#999}.fig-mat{fill:#7cc}.fig-wall{fill:#ccc}
+</style><script src="../docs/figures.js"></script></head><body><script>
+for(const id of Figures.ids){for(const f of [0,0.25,0.5]){const c=document.createElement('div');c.className='c';c.innerHTML='<span>'+id+' '+f+'</span><div></div>';document.body.appendChild(c);
+// time fraction of cycle
+Figures.create(c.querySelector('div'),id,{time:f*Figures.__anim[id].dur});}}
+</script></body></html>

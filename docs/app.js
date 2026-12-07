@@ -31,6 +31,7 @@
   }
   const figDur = (id) => { const r = RITMO[id]; return r ? r[0] * r[1] * 1000 : null; };
   const TRANSICAO_S = 5;
+  const TROCA_S = 3; // segundos de pausa automática na troca de lado
 
   // ---------- armazenamento ----------
   const mem = {};
@@ -432,7 +433,7 @@
 
   // ---------- leitor do treino ----------
   function player(P, items) {
-    let i = 0, left = items[0].s, paused = false, last = performance.now(), raf = 0, halfDone = false, lastBeep = null;
+    let i = 0, left = items[0].s, paused = false, last = performance.now(), raf = 0, halfDone = false, lastBeep = null, hold = 0; // hold: pausa automática para trocar de lado
     let work = items.filter((x) => x.id), extraAdded = false;
     view(`
       <div class="player">
@@ -459,7 +460,7 @@
       $('#blk').textContent += ` · ${wi}/${work.length}`;
       showRemain();
       const stage = $('#stage');
-      halfDone = false;
+      halfDone = false; hold = 0;
       if (it.ask) {
         const leve = P.key === 'Leve';
         const extraMin = Math.round(totalS(extraItems(P)) / 60);
@@ -502,7 +503,8 @@
           <div class="timer" id="tm">${mmss(left)}</div>
           <p class="muted">A seguir: <b>${esc(nx.nome)}</b></p>
           <div class="midfig" data-fig="${it.next}"></div>
-          <ul class="keys">${(nx.pontos_chave || []).slice(0, 2).map((k) => `<li>${esc(k)}</li>`).join('')}</ul>`;
+          <ul class="keys">${(nx.pontos_chave || []).slice(0, 2).map((k) => `<li>${esc(k)}</li>`).join('')}</ul>
+          ${nx.pesquisa_video ? `<a class="btn ghost yt" target="_blank" rel="noopener" href="https://www.youtube.com/results?search_query=${encodeURIComponent(nx.pesquisa_video)}">▶ Ver vídeo de ${esc(nx.nome)} no YouTube</a>` : ''}`;
         if (it.rest) say(`Descansa. A seguir: ${nx.nome}.`);
         else if (it.label) say(it.label);
       }
@@ -521,7 +523,13 @@
     function tick(now) {
       if (!$('.player')) return;
       const dt = (now - last) / 1000; last = now;
-      if (!paused) {
+      if (!paused && hold > 0) {
+        // troca de lado: o tempo do exercício fica parado
+        hold -= dt;
+        const sd = $('#side');
+        if (hold > 0) { if (sd) sd.textContent = `Muda de lado · ${Math.ceil(hold)}`; }
+        else { hold = 0; beep(990, 200); if (sd) { sd.textContent = 'Segundo lado'; sd.classList.remove('flash'); } say('Já'); }
+      } else if (!paused) {
         left -= dt;
         const it = items[i];
         const sec = Math.ceil(left);
@@ -531,6 +539,7 @@
           const t = POR_LADO.has(it.id) ? 'Muda de lado' : 'Muda de sentido';
           const sd = $('#side'); if (sd) { sd.textContent = t; sd.classList.add('flash'); }
           say(t);
+          if (POR_LADO.has(it.id)) { hold = TROCA_S; left = it.s / 2; }
         }
         if (left <= 0) { beep(990, 350); buzz(200); go(i + 1); }
         const tm = $('#tm'); if (tm) tm.textContent = mmss(Math.max(0, left));

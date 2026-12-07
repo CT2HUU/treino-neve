@@ -46,6 +46,7 @@
     s.active = s.active || PERFIS[0].perfil.id;
     s.voz = s.voz !== false;
     s.som = s.som !== false;
+    s.ritmo = s.ritmo !== false;
     s.p = s.p || {};
     s.ski = s.ski || null; // data de partida: só fica neste telemóvel
     for (const pf of PERFIS) {
@@ -110,7 +111,7 @@
   }
   const doneToday = (s, today) => s.hist.some((h) => h.d === today);
 
-  function plan(mode) {
+  function plan(mode, mins) {
     const pf = prof(), s = st(), today = todayKey();
     const ph = phaseFor(pf, today);
     const minL = pf.regras_adaptativas.pausa.minimo || 1;
@@ -139,12 +140,16 @@
     const noJumps = diffDays(S.ski, today) <= 4 && diffDays(S.ski, today) >= 0;
     if (restDay) notes.unshift('Amanhã é a viagem: hoje é dia de descanso. Se quiseres mexer-te, faz só a sessão Leve.');
     let key = mode === 'leve' ? 'Leve' : rotKey;
+    const isExtra = mode === 'extra';
     let level = Math.min(base, ph.nivel_max);
     if (s.level > ph.nivel_max && !gap.pen && key !== 'Leve') notes.push(`Esta fase tem nível máximo ${ph.nivel_max}.`);
     const sess = pf.sessoes[key];
     if (key === 'Leve') level = Math.min(sess.nivel_fixo || 2, level);
     level = Math.max(minL, Math.min(level, maxL));
-    return { pf, ph, key, sess, level, base, gap, rotKey, notes, suggestLeve, consec, noJumps, restDay, today };
+    const done = doneToday(s, today);
+    // treino extra: 10 min = 1 volta, 15 min = 2, 20 min = 3 (com aquecimento e alongamentos)
+    const voltas = isExtra ? ({ 10: 1, 15: 2, 20: 3 })[mins] || 2 : null;
+    return { pf, ph, key, sess, level, base, gap, rotKey, notes, suggestLeve, consec, noJumps, restDay, today, isExtra, mins, voltas, extraAfter: isExtra && done };
   }
 
   function buildItems(P) {
@@ -153,7 +158,7 @@
     const aq = pf.sessoes.aquecimento.exercicios;
     aq.forEach((e, i) => { if (i > 0) items.push({ trans: true, s: TRANSICAO_S, next: e.id, block: 'Aquecimento' }); items.push({ id: e.id, s: e.s, block: 'Aquecimento' }); });
     items.push({ trans: true, s: 10, next: P.sess.circuito[0], block: 'Circuito', label: 'Prepara-te para o circuito' });
-    const voltas = niv.voltas || 2;
+    const voltas = P.voltas || niv.voltas || 2;
     for (let v = 1; v <= voltas; v++) {
       P.sess.circuito.forEach((id, i) => {
         const work = id === 'cadeira_parede' ? (niv.cadeira_parede_s || niv.trabalho_s) : niv.trabalho_s;
@@ -165,7 +170,7 @@
         }
       });
     }
-    items.push({ ask: true, s: 15, block: 'Circuito' }); // sem resposta em 15 s, segue para os alongamentos
+    if (!P.isExtra) items.push({ ask: true, s: 15, block: 'Circuito' }); // sem resposta em 15 s, segue para os alongamentos
     const rc = pf.sessoes.retorno_calma.exercicios;
     rc.forEach((e) => { items.push({ trans: true, s: TRANSICAO_S, next: e.id, block: 'Retorno à calma' }); items.push({ id: e.id, s: e.s, block: 'Retorno à calma' }); });
     return items;
@@ -200,7 +205,14 @@
       s.level = Math.max(minL, s.level + P.gap.pen);
       s.good = s.easy = s.hard = 0;
     }
-    const leve = P.key === 'Leve';
+    // treino extra: depois do treino do dia só soma (não mexe no nível); sem treino no dia, 10 min = leve, 15+ = treino do dia
+    if (P.extraAfter) {
+      s.hist.push({ d: P.today, s: P.key, lvl: P.level, r: rating, dor: !!dor, leve: false, xtra: P.mins, fc: P.fc || null, kcal: P.kcal == null ? null : P.kcal });
+      if (dor) { s.good = s.easy = 0; }
+      save();
+      return [`Treino extra de ${P.mins} min somado ao de hoje. Não mexe no nível.`].concat(dor ? ['Registei a dor: no próximo treino a app sugere a sessão Leve.'] : []);
+    }
+    const leve = P.key === 'Leve' || (P.isExtra && P.mins < 15);
     if (!leve && !dor) {
       if (rating === 'facil') { s.easy++; s.good++; s.hard = 0; }
       else if (rating === 'bom') { s.good++; s.easy = 0; s.hard = 0; }
@@ -219,9 +231,9 @@
     } else if (dor) {
       s.good = s.easy = 0;
       msgs.push('Registei a dor. No próximo treino a app sugere a sessão Leve. Dor articular não é normal: se continuar, para e fala com um profissional de saúde.');
-    } else msgs.push('Sessão Leve registada: conta para a continuidade, sem mexer no nível.');
-    if (P.key === P.rotKey) s.rot++;
-    s.hist.push({ d: P.today, s: P.key, lvl: P.level, r: rating, dor: !!dor, leve, extra: !!P.extra, fc: P.fc || null, kcal: P.kcal == null ? null : P.kcal });
+    } else msgs.push(P.isExtra ? `Treino extra de ${P.mins} min contado como sessão leve: conta para a continuidade, sem mexer no nível.` : 'Sessão Leve registada: conta para a continuidade, sem mexer no nível.');
+    if (P.key === P.rotKey && !(P.isExtra && leve)) s.rot++;
+    s.hist.push({ d: P.today, s: P.key, lvl: P.level, r: rating, dor: !!dor, leve, extra: !!P.extra, xtra: P.isExtra ? P.mins : null, fc: P.fc || null, kcal: P.kcal == null ? null : P.kcal });
     save();
     return msgs;
   }
@@ -285,7 +297,7 @@
         <p class="sess">${esc(P.sess.nome)}</p>
         <ul class="notes">${P.notes.map((n) => `<li>${esc(n)}</li>`).join('')}</ul>
         <div class="circ">${P.sess.circuito.map((id) => `<div class="mini"><div data-fig="${id}" data-static="1"></div><span>${esc(exOf(id).nome)}</span></div>`).join('')}</div>
-        <div class="btns">${P.suggestLeve || P.restDay ? leveBtn + mainBtn : mainBtn + leveBtn}</div>
+        <div class="btns">${P.suggestLeve || P.restDay ? leveBtn + mainBtn : mainBtn + leveBtn}<button class="btn ghost" id="go-extra">Treino extra</button></div>
         <button class="link" id="preview">Ver o plano completo da sessão</button>
       </section>
       <section class="card">
@@ -301,6 +313,7 @@
       a.querySelectorAll('[data-prof]').forEach((b) => b.onclick = () => { S.active = b.dataset.prof; save(); home(); });
       $('#go', a).onclick = () => overview('normal');
       $('#go-leve', a).onclick = () => overview('leve');
+      $('#go-extra', a).onclick = () => chooseExtra(done);
       $('#preview', a).onclick = () => overview('normal');
       $('#lib', a).onclick = library;
       $('#how', a).onclick = how;
@@ -374,8 +387,19 @@
   }
 
   // ---------- resumo da sessão ----------
-  function overview(mode) {
-    const P = plan(mode), items = buildItems(P);
+  function chooseExtra(done) {
+    const d = document.createElement('div');
+    d.className = 'modal';
+    d.innerHTML = `<div class="card"><h3>Treino extra</h3><p>Quanto tempo tens?</p>
+      <div class="seg">${[10, 15, 20].map((m) => `<button class="btn" data-m="${m}">${m} min</button>`).join('')}</div>
+      <p class="muted small">${done ? 'Já treinaste hoje: o extra soma ao treino do dia e não mexe no nível. Faz só se te sentires bem.' : 'Ainda não treinaste hoje: 10 min conta como sessão leve; 15 ou 20 min contam como o treino do dia.'}</p>
+      <button class="btn ghost" data-m="0">Cancelar</button></div>`;
+    document.body.appendChild(d);
+    d.onclick = (e) => { const m = e.target.dataset && e.target.dataset.m; if (m != null || e.target === d) { d.remove(); if (+m) overview('extra', +m); } };
+  }
+
+  function overview(mode, mins) {
+    const P = plan(mode, mins), items = buildItems(P);
     const niv = P.pf.niveis[String(P.level)];
     const blocks = {};
     items.filter((i) => i.id).forEach((i) => { (blocks[i.block] = blocks[i.block] || []); if (!blocks[i.block].some((x) => x.id === i.id)) blocks[i.block].push(i); });
@@ -383,12 +407,13 @@
     view(`
       <header class="top"><button class="icon" id="back" aria-label="Voltar">‹</button><h2>${esc(P.sess.nome)}</h2><span></span></header>
       <section class="card">
-        <p><b>Nível ${P.level}</b> · ${niv.trabalho_s}s de esforço / ${niv.descanso_s}s de pausa · ${niv.voltas || 2} voltas · ~${Math.round(totalS(items) / 60)} min</p>
+        ${P.isExtra ? `<p class="pill2">Treino extra · ${P.mins} min · ${P.extraAfter ? 'soma ao treino de hoje' : P.mins < 15 ? 'conta como sessão leve' : 'conta como o treino do dia'}</p>` : ''}
+        <p><b>Nível ${P.level}</b> · ${niv.trabalho_s}s de esforço / ${niv.descanso_s}s de pausa · ${P.voltas || niv.voltas || 2} voltas · ~${Math.round(totalS(items) / 60)} min</p>
         ${note ? `<p class="muted">${esc(note)}</p>` : ''}
         <p class="muted small">${esc(P.pf.sessoes.aquecimento.nota || '')}</p>
       </section>
       ${Object.entries(blocks).map(([b, list]) => `
-        <section class="card"><h3>${esc(b)}${b === 'Circuito' ? ` (${niv.voltas || 2} voltas)` : ''}</h3>
+        <section class="card"><h3>${esc(b)}${b === 'Circuito' ? ` (${P.voltas || niv.voltas || 2} ${(P.voltas || niv.voltas || 2) === 1 ? 'volta' : 'voltas'})` : ''}</h3>
         ${list.map((i) => { const ex = exOf(i.id); const v = b === 'Circuito' ? variantText(P, ex) : null; return `
           <div class="exrow"><div class="thumb" data-fig="${i.id}" data-static="1"></div>
           <div><b>${esc(ex.nome)}</b> <span class="muted">${i.s}s${POR_LADO.has(i.id) ? ' (metade de cada lado)' : ''}</span><div class="small muted">${esc(repsText(i.id, i.s))}</div>
@@ -403,18 +428,20 @@
 
   // ---------- som, voz, ecrã ligado ----------
   let actx = null;
-  function beep(freq, ms) {
-    if (!S.som) return;
+  function beep(freq, ms, type, vol, force) {
+    if (!S.som && !force) return;
     try {
       actx = actx || new (window.AudioContext || window.webkitAudioContext)();
       const o = actx.createOscillator(), gn = actx.createGain();
-      o.frequency.value = freq; o.type = 'sine';
+      o.frequency.value = freq; o.type = type || 'sine';
       gn.gain.setValueAtTime(0.0001, actx.currentTime);
-      gn.gain.exponentialRampToValueAtTime(0.4, actx.currentTime + 0.02);
+      gn.gain.exponentialRampToValueAtTime(vol || 0.4, actx.currentTime + 0.02);
       gn.gain.exponentialRampToValueAtTime(0.0001, actx.currentTime + ms / 1000);
       o.connect(gn); gn.connect(actx.destination); o.start(); o.stop(actx.currentTime + ms / 1000 + 0.05);
     } catch (e) { /* sem som */ }
   }
+  // bip curto e grave a marcar cada repetição (diferente dos bips de fim)
+  const tickRep = () => { if (S.ritmo) beep(520, 70, 'triangle', 0.25, true); };
   function say(t) {
     if (!S.voz || !window.speechSynthesis) return;
     try {
@@ -433,7 +460,7 @@
 
   // ---------- leitor do treino ----------
   function player(P, items) {
-    let i = 0, left = items[0].s, paused = false, last = performance.now(), raf = 0, halfDone = false, lastBeep = null, hold = 0; // hold: pausa automática para trocar de lado
+    let i = 0, left = items[0].s, paused = false, last = performance.now(), raf = 0, halfDone = false, lastBeep = null, lastRep = -1, hold = 0; // hold: pausa automática para trocar de lado
     let work = items.filter((x) => x.id), extraAdded = false;
     view(`
       <div class="player">
@@ -460,7 +487,7 @@
       $('#blk').textContent += ` · ${wi}/${work.length}`;
       showRemain();
       const stage = $('#stage');
-      halfDone = false; hold = 0;
+      halfDone = false; hold = 0; lastRep = -1;
       if (it.ask) {
         const leve = P.key === 'Leve';
         const extraMin = Math.round(totalS(extraItems(P)) / 60);
@@ -534,12 +561,20 @@
         const it = items[i];
         const sec = Math.ceil(left);
         if (sec <= 3 && sec >= 1 && lastBeep !== sec) { lastBeep = sec; beep(660, 120); }
+        const rr = it.id && RITMO[it.id];
+        if (rr && it.id !== 'marcha_lugar' && left > 3.2) {
+          // marca-passo: um bip no início de cada repetição (recomeça no 2.º lado)
+          const span = POR_LADO.has(it.id) ? it.s / 2 : it.s;
+          const el = (it.s - left) % span;
+          const rep = Math.floor(el / rr[0]) + (halfDone && POR_LADO.has(it.id) ? 1000 : 0);
+          if (rep !== lastRep) { lastRep = rep; tickRep(); }
+        }
         if (it.id && (POR_LADO.has(it.id) || MUDA_SENTIDO.has(it.id)) && !halfDone && left <= it.s / 2) {
           halfDone = true; beep(880, 250); buzz([150, 80, 150]);
           const t = POR_LADO.has(it.id) ? 'Muda de lado' : 'Muda de sentido';
           const sd = $('#side'); if (sd) { sd.textContent = t; sd.classList.add('flash'); }
           say(t);
-          if (POR_LADO.has(it.id)) { hold = TROCA_S; left = it.s / 2; }
+          if (POR_LADO.has(it.id)) { hold = TROCA_S; left = it.s / 2; lastRep = -1; }
         }
         if (left <= 0) { beep(990, 350); buzz(200); go(i + 1); }
         const tm = $('#tm'); if (tm) tm.textContent = mmss(Math.max(0, left));
@@ -643,9 +678,10 @@
         <p class="muted small">"Sistema" segue a definição do telemóvel.</p></section>
       <section class="card"><h3>Durante o treino</h3>
         <label class="check"><input type="checkbox" id="voz" ${S.voz ? 'checked' : ''}> Voz a dizer o exercício</label>
-        <label class="check"><input type="checkbox" id="som" ${S.som ? 'checked' : ''}> Bips nos últimos 3 segundos</label></section>
+        <label class="check"><input type="checkbox" id="som" ${S.som ? 'checked' : ''}> Bips nos últimos 3 segundos</label>
+        <label class="check"><input type="checkbox" id="ritmo" ${S.ritmo ? 'checked' : ''}> Bip curto em cada repetição (marca o ritmo)</label></section>
       <section class="card"><h3>Histórico</h3>
-        <ul class="hist">${s.hist.slice(-15).reverse().map((h) => `<li>${fmtDate(h.d)} · ${esc(pf.sessoes[h.s] ? pf.sessoes[h.s].nome : h.s)} · nív. ${h.lvl} · ${({ facil: 'fácil', bom: 'bom', dificil: 'difícil' })[h.r] || ''}${h.extra ? ' · +reforço' : ''}${h.fc ? ` · ${h.fc} bpm` : ''}${h.kcal != null ? ` · ${h.kcal} kcal` : ''}${h.dor ? ' · dor' : ''}</li>`).join('') || '<li class="muted">Ainda sem treinos.</li>'}</ul>
+        <ul class="hist">${s.hist.slice(-15).reverse().map((h) => `<li>${fmtDate(h.d)} · ${esc(pf.sessoes[h.s] ? pf.sessoes[h.s].nome : h.s)} · nív. ${h.lvl} · ${({ facil: 'fácil', bom: 'bom', dificil: 'difícil' })[h.r] || ''}${h.extra ? ' · +reforço' : ''}${h.xtra ? ` · extra ${h.xtra} min` : ''}${h.fc ? ` · ${h.fc} bpm` : ''}${h.kcal != null ? ` · ${h.kcal} kcal` : ''}${h.dor ? ' · dor' : ''}</li>`).join('') || '<li class="muted">Ainda sem treinos.</li>'}</ul>
         <div class="btns"><button class="btn ghost" id="undo">Apagar o último treino</button>
         <button class="btn ghost" id="exp">Exportar cópia de segurança</button>
         <label class="btn ghost">Importar cópia<input type="file" id="imp" accept="application/json" hidden></label>
@@ -658,6 +694,7 @@
       $('#dn', a).onclick = () => { s.level = Math.max(1, s.level - 1); s.good = s.easy = s.hard = 0; save(); $('#lv').textContent = s.level; };
       $('#ski', a).onchange = (e) => { if (e.target.value) { S.ski = e.target.value; save(); } };
       a.querySelectorAll('[data-tema]').forEach((b) => b.onclick = () => { S.tema = b.dataset.tema; save(); applyTheme(); settings(); });
+      $('#ritmo', a).onchange = (e) => { S.ritmo = e.target.checked; save(); };
       $('#voz', a).onchange = (e) => { S.voz = e.target.checked; save(); };
       $('#som', a).onchange = (e) => { S.som = e.target.checked; save(); };
       $('#undo', a).onclick = () => { if (s.hist.length) ask('Apagar o último treino registado? (o nível não volta atrás automaticamente)', 'Apagar', () => { s.hist.pop(); save(); settings(); }); };

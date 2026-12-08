@@ -596,8 +596,8 @@
       <section class="card center">
         <h2>Treino terminado 💪</h2>
         <div class="metrics">
-          <label class="field">FC média (bpm)<input id="fc" type="number" inputmode="numeric" min="40" max="220" placeholder="opcional"></label>
           <label class="field">Calorias (kcal)<input id="kcal" type="number" inputmode="numeric" min="0" max="2000" placeholder="opcional"></label>
+          <label class="field">FC média (bpm)<input id="fc" type="number" inputmode="numeric" min="40" max="220" placeholder="opcional"></label>
         </div>
         <label class="check"><input type="checkbox" id="dor"> Senti dor numa articulação (joelho, lombar, ombro)</label>
         <p>Como foi o treino de hoje?</p>

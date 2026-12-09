@@ -1,5 +1,5 @@
 // Guarda a app no telemóvel para funcionar sem rede. Muda a versão quando publicares alterações.
-const CACHE = 'treino-neve-v14';
+const CACHE = 'treino-neve-v15';
 const FILES = ['./', 'index.html', 'styles.css', 'data.js', 'figures.js', 'app.js', 'manifest.webmanifest',
   'icons/icon-192.png', 'icons/icon-512.png', 'icons/apple-touch-icon.png'];
 self.addEventListener('install', (e) => { e.waitUntil(caches.open(CACHE).then((c) => c.addAll(FILES)).then(() => self.skipWaiting())); });

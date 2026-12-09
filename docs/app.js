@@ -441,17 +441,28 @@
     } catch (e) { /* sem som */ }
   }
   // bip curto e grave a marcar cada repetição (diferente dos bips de fim)
-  const tickRep = () => { if (S.ritmo) beep(520, 70, 'triangle', 0.25, true); };
+  const tickRep = () => { if (S.ritmo && !speaking) beep(520, 70, 'triangle', 0.25, true); };
+  // Voz. No iPhone, a fala pode ser cortada quando um som (bip) arranca ao mesmo tempo,
+  // por isso o bip de ritmo espera que o anúncio acabe.
+  let speaking = false, speakTimer = 0, lastUtt = null;
   function say(t) {
     if (!S.voz || !window.speechSynthesis) return;
     try {
-      speechSynthesis.cancel();
+      const busy = speechSynthesis.speaking || speechSynthesis.pending;
+      if (busy) speechSynthesis.cancel();
       const u = new SpeechSynthesisUtterance(t);
       u.lang = 'pt-PT';
-      const v = speechSynthesis.getVoices().find((x) => /pt[-_]PT/i.test(x.lang)) || speechSynthesis.getVoices().find((x) => /^pt/i.test(x.lang));
+      const vs = speechSynthesis.getVoices();
+      const v = vs.find((x) => /pt[-_]PT/i.test(x.lang)) || vs.find((x) => /^pt/i.test(x.lang));
       if (v) u.voice = v;
-      speechSynthesis.speak(u);
-    } catch (e) { /* sem voz */ }
+      lastUtt = u; // guardar a referência: no Safari, sem ela a fala pode parar a meio
+      speaking = true;
+      clearTimeout(speakTimer);
+      speakTimer = setTimeout(() => { speaking = false; }, 1200 + t.length * 90);
+      u.onend = u.onerror = () => { if (lastUtt === u) { speaking = false; clearTimeout(speakTimer); } };
+      // depois de cancel(), o Safari às vezes ignora um speak() imediato
+      if (busy) setTimeout(() => speechSynthesis.speak(u), 120); else speechSynthesis.speak(u);
+    } catch (e) { speaking = false; }
   }
   const buzz = (p) => { try { navigator.vibrate && navigator.vibrate(p); } catch (e) { /* */ } };
   let wake = null;

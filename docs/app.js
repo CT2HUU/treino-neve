@@ -422,7 +422,8 @@
       <div class="sticky"><button class="btn primary" id="start">Começar</button></div>
     `, (a) => {
       $('#back', a).onclick = home;
-      $('#start', a).onclick = () => player(P, items);
+      // falar logo no toque em Começar: no Android/Chrome a primeira fala tem de vir de um toque
+      $('#start', a).onclick = () => { say('Vamos começar.'); player(P, items); };
     });
   }
 
@@ -442,27 +443,35 @@
   }
   // bip curto e grave a marcar cada repetição (diferente dos bips de fim)
   const tickRep = () => { if (S.ritmo && !speaking) beep(520, 70, 'triangle', 0.25, true); };
-  // Voz. No iPhone, a fala pode ser cortada quando um som (bip) arranca ao mesmo tempo,
-  // por isso o bip de ritmo espera que o anúncio acabe.
-  let speaking = false, speakTimer = 0, lastUtt = null;
-  function say(t) {
-    if (!S.voz || !window.speechSynthesis) return;
+  // Voz (iPhone e Android). O bip de ritmo espera que o anúncio acabe.
+  let speaking = false, speakTimer = 0, lastUtt = null, voiceList = [];
+  const VERSAO = 'v16';
+  const loadVoices = () => { try { voiceList = speechSynthesis.getVoices() || []; } catch (e) { voiceList = []; } return voiceList; };
+  if (window.speechSynthesis) { loadVoices(); try { speechSynthesis.addEventListener('voiceschanged', loadVoices); } catch (e) { speechSynthesis.onvoiceschanged = loadVoices; } }
+  function pickVoice() {
+    const vs = voiceList.length ? voiceList : loadVoices();
+    return vs.find((x) => /^pt[-_]PT/i.test(x.lang)) || vs.find((x) => /^pt/i.test(x.lang)) || null;
+  }
+  function say(t, onDone) {
+    if (!S.voz || !window.speechSynthesis) { if (onDone) onDone({ ok: false, erro: 'sem suporte de voz' }); return; }
     try {
       const busy = speechSynthesis.speaking || speechSynthesis.pending;
       if (busy) speechSynthesis.cancel();
+      try { speechSynthesis.resume(); } catch (e) { /* Chrome às vezes fica em pausa */ }
       const u = new SpeechSynthesisUtterance(t);
-      u.lang = 'pt-PT';
-      const vs = speechSynthesis.getVoices();
-      const v = vs.find((x) => /pt[-_]PT/i.test(x.lang)) || vs.find((x) => /^pt/i.test(x.lang));
-      if (v) u.voice = v;
-      lastUtt = u; // guardar a referência: no Safari, sem ela a fala pode parar a meio
+      const v = pickVoice();
+      // só forçar a língua quando há voz portuguesa: no Android, pedir uma língua sem voz instalada pode calar tudo
+      if (v) { u.voice = v; u.lang = v.lang; }
+      lastUtt = u; // guardar a referência: sem ela a fala pode parar a meio
       speaking = true;
       clearTimeout(speakTimer);
       speakTimer = setTimeout(() => { speaking = false; }, 1200 + t.length * 90);
-      u.onend = u.onerror = () => { if (lastUtt === u) { speaking = false; clearTimeout(speakTimer); } };
-      // depois de cancel(), o Safari às vezes ignora um speak() imediato
-      if (busy) setTimeout(() => speechSynthesis.speak(u), 120); else speechSynthesis.speak(u);
-    } catch (e) { speaking = false; }
+      let started = false;
+      u.onstart = () => { started = true; };
+      u.onend = () => { if (lastUtt === u) { speaking = false; clearTimeout(speakTimer); } if (onDone) onDone({ ok: true, comecou: started, voz: v ? `${v.name} (${v.lang})` : 'voz por defeito' }); };
+      u.onerror = (e) => { if (lastUtt === u) { speaking = false; clearTimeout(speakTimer); } if (onDone) onDone({ ok: false, erro: e && e.error, voz: v ? `${v.name} (${v.lang})` : 'voz por defeito' }); };
+      if (busy) setTimeout(() => speechSynthesis.speak(u), 150); else speechSynthesis.speak(u);
+    } catch (e) { speaking = false; if (onDone) onDone({ ok: false, erro: String(e) }); }
   }
   const buzz = (p) => { try { navigator.vibrate && navigator.vibrate(p); } catch (e) { /* */ } };
   let wake = null;
@@ -689,6 +698,8 @@
         <p class="muted small">"Sistema" segue a definição do telemóvel.</p></section>
       <section class="card"><h3>Durante o treino</h3>
         <label class="check"><input type="checkbox" id="voz" ${S.voz ? 'checked' : ''}> Voz a dizer o exercício</label>
+        <button class="btn ghost" id="tvoz">🔊 Testar voz</button>
+        <p class="small" id="tvozr" aria-live="polite"></p>
         <label class="check"><input type="checkbox" id="som" ${S.som ? 'checked' : ''}> Bips nos últimos 3 segundos</label>
         <label class="check"><input type="checkbox" id="ritmo" ${S.ritmo ? 'checked' : ''}> Bip curto em cada repetição (marca o ritmo)</label></section>
       <section class="card"><h3>Histórico</h3>
@@ -698,6 +709,7 @@
         <label class="btn ghost">Importar cópia<input type="file" id="imp" accept="application/json" hidden></label>
         <button class="btn danger" id="reset">Recomeçar este perfil do zero</button></div>
         <p class="muted small">Os dados ficam só neste telemóvel. Faz uma cópia de segurança de vez em quando.</p></section>
+      <p class="muted small pad">Versão da app: ${VERSAO}</p>
     `, (a) => {
       $('#back', a).onclick = home;
       $('#nm', a).onchange = (e) => { s.name = e.target.value.trim() || s.name; save(); };
@@ -706,6 +718,19 @@
       $('#ski', a).onchange = (e) => { if (e.target.value) { S.ski = e.target.value; save(); } };
       a.querySelectorAll('[data-tema]').forEach((b) => b.onclick = () => { S.tema = b.dataset.tema; save(); applyTheme(); settings(); });
       $('#ritmo', a).onchange = (e) => { S.ritmo = e.target.checked; save(); };
+      $('#tvoz', a).onclick = () => {
+        const r = $('#tvozr'), vs = loadVoices(), pt = vs.filter((x) => /^pt/i.test(x.lang));
+        const info = `Vozes no telemóvel: ${vs.length} (portuguesas: ${pt.length ? pt.map((x) => `${x.name} ${x.lang}`).slice(0, 3).join(', ') : 'nenhuma'}).`;
+        if (!S.voz) { r.textContent = 'A voz está desligada: liga "Voz a dizer o exercício".'; return; }
+        if (!window.speechSynthesis) { r.textContent = 'Este navegador não tem voz (speechSynthesis). Experimenta abrir a app no Chrome.'; return; }
+        r.textContent = 'A falar… ' + info;
+        const t0 = Date.now();
+        say('Olá! Este é o teste de voz do treino.', (res) => {
+          const ok = res.ok && Date.now() - t0 > 500;
+          r.textContent = (ok ? `✓ Funcionou com ${res.voz}. ` : `✗ Não falou${res.erro ? ` (erro: ${res.erro})` : ''}. Voz: ${res.voz || '?'}. `) + info;
+        });
+        setTimeout(() => { if (/^A falar/.test(r.textContent)) r.textContent = '✗ Sem resposta do motor de voz ao fim de 6 s. ' + info; }, 6000);
+      };
       $('#voz', a).onchange = (e) => { S.voz = e.target.checked; save(); };
       $('#som', a).onchange = (e) => { S.som = e.target.checked; save(); };
       $('#undo', a).onclick = () => { if (s.hist.length) ask('Apagar o último treino registado? (o nível não volta atrás automaticamente)', 'Apagar', () => { s.hist.pop(); save(); settings(); }); };
